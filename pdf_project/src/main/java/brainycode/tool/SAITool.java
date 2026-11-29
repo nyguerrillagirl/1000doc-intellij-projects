@@ -1,12 +1,14 @@
 package brainycode.tool;
 
 import brainycode.tool.dbconfig.PropertyService;
+import brainycode.tool.utility.FileManager;
+import brainycode.tool.utility.Utility;
 
-import java.io.File;
+import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.sql.Connection;
 import java.sql.DriverManager;
+
 
 public class SAITool {
     public static String MAX_BOOKS_TO_PROCESS = "MAX_BOOKS_TO_PROCESS";
@@ -16,26 +18,67 @@ public class SAITool {
     public static String BOOK_TYPES_TO_PROCESS = "BOOK_TYPES_TO_PROCESS";
     public static String DEFAULT_BOOK_TYPES_TO_PROCESS = "ALL";
 
-    private static boolean validatedFilePath(String filePath){
-        File file = new File(filePath);
-        return file.exists() && file.isDirectory();
-    }
-    private static Path extractSearchFolder(String[] args) {
-         if (args.length > 0) {
-            return Paths.get(args[0]);
-        }
-        return null;
+    private final Connection conn;
+
+    public SAITool(Connection conn) {
+        this.conn = conn;
     }
 
+    private boolean insertIfNeeded(Path path) {
+        try {
+            if (!bookExists(path)) {
+                insertBook(path);
+            }
+        } catch (Exception e) {
+            System.err.println("Error processing: " + path);
+            e.printStackTrace();
+        } finally {
+            return true;
+        }
+    }
+
+    private void insertBook(Path path) {
+    }
+
+    private boolean bookExists(Path path) {
+
+
+        return false;
+    }
+
+    public void findNewBooks(Path pathName) {
+        System.out.println("findNewBooks invoked.");
+        long count = 0;
+        try (var paths = Files.walk(pathName)) {
+            count = paths
+                    .filter(Files::isRegularFile)
+                    .filter(Utility::isWantedFile)
+                    .filter(this::insertIfNeeded)
+                    .count();
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        System.out.println("Number of regular files: " + count);
+
+    }
+
+    public void processBooks(int maxBooksToProcess, String bookTypesToProcess) {
+        System.out.println("processBooks invoked. Processing: " + maxBooksToProcess + " books.");
+        for (int i=0; i < maxBooksToProcess; i++) {
+            System.out.println("processing book: " + i);
+        }
+    }
 
     public static void main(String[] args) {
-
-        Path pathName = extractSearchFolder(args);
+        System.out.println("Program Started...");
+        // Check the root folder to start our search
+        Path pathName = FileManager.extractSearchFolder(args);
         if (pathName == null) {
             System.out.println("No search folder provided");
             System.exit(0);
         }
-        if (!validatedFilePath(pathName.toString())) {
+        if (!FileManager.validatedFilePath(pathName.toString())) {
             System.out.println("Invalid search folder provided");
             System.exit(0);
         }
@@ -45,10 +88,9 @@ public class SAITool {
         );
         String url = "jdbc:sqlite:" + dbPath.toAbsolutePath();
 
-        System.out.println("Program Started...");
-
-
         try (Connection conn = DriverManager.getConnection(url)) {
+            SAITool saitTool = new SAITool(conn);
+
             // Obtain key db properties (or set to defaults)
             PropertyService propertyService = new PropertyService(conn);
             int maxBooksToProcess =  propertyService.getIntProperty(MAX_BOOKS_TO_PROCESS, DEFAULT_MAX_BOOKS_TO_PROCESS);
@@ -57,9 +99,15 @@ public class SAITool {
 
             if (findNewBooks) {
                 System.out.println("Processing/searching for new books to process...");
+                saitTool.findNewBooks(pathName);
             }
+            saitTool.processBooks(maxBooksToProcess, bookTypesToProcess);
+            System.out.println("Program Completed.");
         } catch (Exception e) {
             e.printStackTrace();
         }
+
     }
+
+
 }
