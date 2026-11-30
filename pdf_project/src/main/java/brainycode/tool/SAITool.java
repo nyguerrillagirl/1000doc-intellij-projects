@@ -1,5 +1,6 @@
 package brainycode.tool;
 
+import brainycode.tool.db.ProcessNewBookFound;
 import brainycode.tool.dbconfig.PropertyService;
 import brainycode.tool.utility.FileManager;
 import brainycode.tool.utility.Utility;
@@ -25,26 +26,20 @@ public class SAITool {
     }
 
     private boolean insertIfNeeded(Path path) {
+        boolean result = true;
         try {
-            if (!bookExists(path)) {
-                insertBook(path);
-            }
+            ProcessNewBookFound processNewBookFound = new ProcessNewBookFound(conn);
+            processNewBookFound.insertBook(path);
         } catch (Exception e) {
             System.err.println("Error processing: " + path);
             e.printStackTrace();
+            result = false;
         } finally {
-            return true;
+            return result;
         }
     }
 
-    private void insertBook(Path path) {
-    }
 
-    private boolean bookExists(Path path) {
-
-
-        return false;
-    }
 
     public void findNewBooks(Path pathName) {
         System.out.println("findNewBooks invoked.");
@@ -59,7 +54,7 @@ public class SAITool {
         } catch (Exception e) {
             e.printStackTrace();
         }
-        System.out.println("Number of regular files: " + count);
+        System.out.println("findNewBooks completed. Number of regular files: " + count);
 
     }
 
@@ -89,18 +84,23 @@ public class SAITool {
         String url = "jdbc:sqlite:" + dbPath.toAbsolutePath();
 
         try (Connection conn = DriverManager.getConnection(url)) {
+            // We are in business!
             SAITool saitTool = new SAITool(conn);
 
-            // Obtain key db properties (or set to defaults)
+            // Obtain key SAITool properties (or set to defaults)
             PropertyService propertyService = new PropertyService(conn);
-            int maxBooksToProcess =  propertyService.getIntProperty(MAX_BOOKS_TO_PROCESS, DEFAULT_MAX_BOOKS_TO_PROCESS);
-            boolean findNewBooks =  propertyService.getBooleanProperty(FIND_NEW_BOOKS, DEFAULT_FIND_NEW_BOOKS);
-            String bookTypesToProcess =  propertyService.getProperty(BOOK_TYPES_TO_PROCESS, DEFAULT_BOOK_TYPES_TO_PROCESS);
+            int maxBooksToProcess =
+                    propertyService.getIntProperty(MAX_BOOKS_TO_PROCESS, DEFAULT_MAX_BOOKS_TO_PROCESS);
+            boolean findNewBooks =
+                    propertyService.getBooleanProperty(FIND_NEW_BOOKS, DEFAULT_FIND_NEW_BOOKS);
+            String bookTypesToProcess =
+                    propertyService.getProperty(BOOK_TYPES_TO_PROCESS, DEFAULT_BOOK_TYPES_TO_PROCESS);
 
             if (findNewBooks) {
                 System.out.println("Processing/searching for new books to process...");
                 saitTool.findNewBooks(pathName);
             }
+            // Now process all books set to "Pending"
             saitTool.processBooks(maxBooksToProcess, bookTypesToProcess);
             System.out.println("Program Completed.");
         } catch (Exception e) {
