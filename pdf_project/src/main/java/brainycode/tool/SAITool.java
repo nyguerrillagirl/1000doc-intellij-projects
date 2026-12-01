@@ -1,5 +1,6 @@
 package brainycode.tool;
 
+import brainycode.tool.db.ProcessBooksForSearch;
 import brainycode.tool.db.ProcessNewBookFound;
 import brainycode.tool.dbconfig.PropertyService;
 import brainycode.tool.utility.FileManager;
@@ -9,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.SQLException;
 
 
 public class SAITool {
@@ -58,11 +60,10 @@ public class SAITool {
 
     }
 
-    public void processBooks(int maxBooksToProcess, String bookTypesToProcess) {
+    public void processBooks(int maxBooksToProcess, String bookTypesToProcess) throws SQLException, ClassNotFoundException {
         System.out.println("processBooks invoked. Processing: " + maxBooksToProcess + " books.");
-        for (int i=0; i < maxBooksToProcess; i++) {
-            System.out.println("processing book: " + i);
-        }
+        ProcessBooksForSearch processBooksForSearch = new ProcessBooksForSearch(conn);
+        processBooksForSearch.processBooksForSearch(bookTypesToProcess, maxBooksToProcess);
     }
 
     public static void main(String[] args) {
@@ -101,7 +102,9 @@ public class SAITool {
                 saitTool.findNewBooks(pathName);
             }
             // Now process all books set to "Pending"
-            saitTool.processBooks(maxBooksToProcess, bookTypesToProcess);
+            if (maxBooksToProcess > 0) {
+                saitTool.processBooks(maxBooksToProcess, bookTypesToProcess);
+            }
             System.out.println("Program Completed.");
         } catch (Exception e) {
             e.printStackTrace();
