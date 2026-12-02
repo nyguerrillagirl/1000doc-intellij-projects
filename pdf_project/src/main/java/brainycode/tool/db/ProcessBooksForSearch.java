@@ -4,11 +4,9 @@ import brainycode.tool.BookProcessor;
 import brainycode.tool.BookProcessorFactory;
 import brainycode.tool.BookType;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.sql.*;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -79,8 +77,8 @@ public class ProcessBooksForSearch {
             BookProcessor bookProcessor =
                     BookProcessorFactory.getProcessor(theBookType);
             String extractedText = bookProcessor.extractText(path);
-            insertOrUpdateDocument(path);
-            insertOrUpdateContent(path, extractedText);
+            long documentId = insertDocument(path);
+            insertContent(path, extractedText);
             markProcessedBook(bookId);
             conn.commit();
         } catch (Exception e) {
@@ -100,17 +98,94 @@ public class ProcessBooksForSearch {
     private void markProcessedBook(long bookId) {
     }
 
-    private void insertOrUpdateContent(Path path, String extractedText) {
-        
+    private void insertOrUpdateContent(
+            Path path,
+            String extractedText)
+            throws SQLException {
+
+        String fullPath =
+                path.toAbsolutePath().toString();
+
+        try (PreparedStatement deleteStmt =
+                     conn.prepareStatement(
+                             "DELETE FROM content WHERE path = ?")) {
+
+            deleteStmt.setString(1, fullPath);
+            deleteStmt.executeUpdate();
+        }
+
+        try (PreparedStatement insertStmt =
+                     conn.prepareStatement(
+                             """
+                             INSERT INTO content
+                             (
+                                 path,
+                                 text
+                             )
+                             VALUES (?, ?)
+                             """)) {
+
+            insertStmt.setString(1, fullPath);
+            insertStmt.setString(2, extractedText);
+
+            insertStmt.executeUpdate();
+        }
     }
 
-    private void insertOrUpdateDocument(Path path) {
-        
+    private long insertOrUpdateDocument(Path path)
+            throws SQLException, IOException {
+
+        String fullPath = path.toAbsolutePath().toString();
+
+        long modifiedTime =
+                Files.getLastModifiedTime(path).toMillis();
+
+        String upsertSql = """
+        INSERT INTO documents (
+            path,
+            modified_time
+        )
+        VALUES (?, ?)
+
+        ON CONFLICT(path)
+        DO UPDATE SET
+            modified_time = excluded.modified_time
+        """;
+
+        try (PreparedStatement ps =
+                     conn.prepareStatement(upsertSql)) {
+
+            ps.setString(1, fullPath);
+            ps.setLong(2, modifiedTime);
+
+            ps.executeUpdate();
+        }
+
+        String selectSql = """
+        SELECT id
+        FROM documents
+        WHERE path = ?
+        """;
+
+        try (PreparedStatement ps =
+                     conn.prepareStatement(selectSql)) {
+
+            ps.setString(1, fullPath);
+
+            try (ResultSet rs = ps.executeQuery()) {
+
+                if (rs.next()) {
+                    return rs.getLong("id");
+                }
+            }
+        }
+
+        throw new SQLException(
+                "Unable to locate document row for "
+                        + fullPath);
     }
 
-    private String extractText(Path path) {
-        return null;
-    }
+
 
     // Invoked to set a book being processed from PENDING --> PROCESSING
     private void markProcessingBook(long bookId) throws SQLException {
@@ -129,5 +204,30 @@ public class ProcessBooksForSearch {
     }
 
     private void markFailedBook(long bookId, String message) throws SQLException {
+    }
+
+    private long getDocumentId(Path path)
+            throws SQLException {
+
+        String sql =
+                "SELECT ID FROM DOCUMENTS WHERE FULL_PATH = ?";
+
+        try (PreparedStatement ps =
+                     conn.prepareStatement(sql)) {
+
+            ps.setString(
+                    1,
+                    path.toAbsolutePath().toString());
+
+            try (ResultSet rs = ps.executeQuery()) {
+
+                if (rs.next()) {
+                    return rs.getLong("ID");
+                }
+            }
+        }
+
+        throw new SQLException(
+                "Document not found: " + path);
     }
 }
